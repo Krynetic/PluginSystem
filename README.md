@@ -1,23 +1,62 @@
 ## Krynetic Plugin System
 
-Reference this package when creating plugins for Krynetic database
+Reference this package when creating plugins for Krynetic Database. Place the resulting `*.Plugin.dll` in the server's working directory.
 
-Example plugin that should be placed in same directory as Krynetic server executable, named **ExampleNameHere.Plugin.dll**:
+## Functions
 
 ```csharp
 using Krynetic.Database.PluginSystem;
 
 [module: PluginExport(typeof(HelloPlugin))]
 
-[Plugin(
-    "Hello",
-    Description = "Example plugin that says hello",
-    Tags = ["example"]
-)]
-public static partial class HelloPlugin
+[Plugin("Hello", Description = "Example plugin that says hello", Tags = ["example"])]
+public static class HelloPlugin
 {
     [PluginFunction("Hello")]
     public static string Hello() => "Hello";
 }
-
 ```
+
+## Live mounts
+
+```csharp
+using System.ComponentModel;
+using Krynetic.Database.PluginSystem;
+
+[module: PluginExport(typeof(WeatherData))]
+
+[PluginMount("weather", DefaultPath = "/weather")]
+public sealed class WeatherData : INotifyPropertyChanged
+{
+    [PluginMountOption]
+    public string City { get; set; } = "Stockholm";
+
+    [PluginMountOption]
+    public int RefreshSeconds { get; set; } = 300;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private double _temperature;
+    public double Temperature
+    {
+        get => _temperature;
+        set
+        {
+            if (_temperature == value) return;
+            _temperature = value;
+            PropertyChanged?.Invoke(this, new(nameof(Temperature)));
+        }
+    }
+}
+```
+
+A mount can also implement `IDictionary<TKey, TValue>` or `IDictionary`. Collection and property notifications are forwarded for the mounted source. Public readable properties of object mounts are exposed as entries. Only public setters can be written through the database.
+
+```bash
+krynetic --mount-config weather Path /sensors/outdoor \
+  --mount-config weather City Stockholm \
+  --mount-config weather RefreshSeconds 60
+
+krynetic --mount-config weather Enabled false
+```
+
+The stable identifier `weather` is used for configuration even when the path changes. `Enabled` and `Path` are built-in settings. Other settings require `[PluginMountOption]` on a public writable property. Mount classes require a public parameterless constructor. Mounted data remains in memory.
