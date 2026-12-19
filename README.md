@@ -60,3 +60,43 @@ krynetic --mount-config weather Enabled false
 ```
 
 The stable identifier `weather` is used for configuration even when the path changes. `Enabled` and `Path` are built-in settings. Other settings require `[PluginMountOption]` on a public writable property. Mount classes require a public parameterless constructor. Mounted data remains in memory.
+
+
+### Collection notifications
+
+A source can implement only `INotifyCollectionChanged` and expose an indexed
+`IReadOnlyList<T>` property marked with `[PluginMountCollection]`.
+
+```csharp
+using System.Collections.Specialized;
+using Krynetic.Database.PluginSystem;
+
+[module: PluginExport(typeof(SensorData))]
+
+[PluginMount("sensors")]
+public sealed class SensorData : INotifyCollectionChanged
+{
+    private readonly List<double> _readings = [];
+    public event NotifyCollectionChangedEventHandler? CollectionChanged;
+
+    [PluginMountCollection]
+    public IReadOnlyList<double> Readings => _readings;
+
+    public void Add(double temperature)
+    {
+        _readings.Add(temperature);
+        CollectionChanged?.Invoke(this, new(
+            NotifyCollectionChangedAction.Add, temperature, _readings.Count - 1));
+    }
+
+    public void Clear()
+    {
+        _readings.Clear();
+        CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Reset));
+    }
+}
+```
+
+The list is exposed at `/sensors/Readings`, with entries such as
+`/sensors/Readings/0`. Collection changes are raised by the source. A mount
+may mark one collection property.
