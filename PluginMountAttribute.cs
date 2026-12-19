@@ -21,3 +21,9 @@ public sealed class PluginMountAttribute(string identifier) : PluginAttribute(id
 [Obfuscation(Exclude = true)]
 [AttributeUsage(AttributeTargets.Property, Inherited = true)]
 public sealed class PluginMountOptionAttribute : Attribute { }
+
+
+/// <summary>Exposes a read-only indexed list as a child of a notifying mount.</summary>
+[Obfuscation(Exclude = true)]
+[AttributeUsage(AttributeTargets.Property, Inherited = true)]
+public sealed class PluginMountCollectionAttribute : Attribute { }
