@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 
 namespace Krynetic.Database.PluginSystem;
 
@@ -34,13 +34,22 @@ public class PluginFunctionAttribute(string name, params string[] aliases) : Att
 /// Declares a class as a plugin
 /// </summary>
 [Obfuscation(Exclude = true)]
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
-public class PluginAttribute(string identifier) : Attribute
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class PluginAttribute(string identifier) : Attribute
 {
     /// <summary>
     /// Gets or sets the unique identifier of the plugin.
     /// </summary>
     public string Identifier { get; set; } = identifier;
+
+    /// <summary>Gets or sets the optional database mount path.</summary>
+    public string? MountPath { get; set; }
+
+    /// <summary>Gets or sets whether database writes to the mount are prohibited.</summary>
+    public bool MountReadOnly { get; set; }
+
+    /// <summary>Gets or sets whether the plugin is enabled by default.</summary>
+    public bool Enabled { get; set; } = true;
 
     /// <summary>
     /// Gets or sets the version of the plugin.
@@ -128,3 +137,4 @@ public enum LicenseTier
     /// </summary>
     Enterprise = 2
 }
+
