@@ -25,6 +25,12 @@ public interface IKryneticPath
     /// <summary>Gets the parent of a Krynetic path.</summary>
     string PathParent(string path);
 
+    /// <summary>Gets the final segment of a Krynetic path.</summary>
+    string PathChild(string path);
+
+    /// <summary>Gets the parent path and final segment together.</summary>
+    (string ParentPath, string Identifier) PathParentAndIdentifier(string path);
+
     /// <summary>Splits a Krynetic path into its segments.</summary>
     string[] PathParts(string path);
 }
