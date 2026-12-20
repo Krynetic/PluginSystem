@@ -1,6 +1,7 @@
 ## Krynetic Plugin System
 
-Reference this package when creating plugins for Krynetic Database. Place the resulting `*.Plugin.dll` in the server's working directory.
+Reference this package to create plugins for Krynetic Database. Place the
+compiled `*.Plugin.dll` in the server's working directory.
 
 ## Functions
 
@@ -9,7 +10,7 @@ using Krynetic.Database.PluginSystem;
 
 [module: PluginExport(typeof(HelloPlugin))]
 
-[Plugin("Hello", Description = "Example plugin that says hello", Tags = ["example"])]
+[Plugin("hello", Description = "Example function")]
 public static class HelloPlugin
 {
     [PluginFunction("Hello")]
@@ -17,88 +18,60 @@ public static class HelloPlugin
 }
 ```
 
-## Live mounts
+## Unified plugins
+
+A plugin can expose functions, mounted data, or both. Constructor injection
+provides `IKryneticStore` from the hosting database. Additional services can
+be supplied by the host's service provider.
 
 ```csharp
 using System.ComponentModel;
 using Krynetic.Database.PluginSystem;
 
-[module: PluginExport(typeof(WeatherData))]
+[module: PluginExport(typeof(WeatherPlugin))]
 
-[PluginMount("weather", DefaultPath = "/weather")]
-public sealed class WeatherData : INotifyPropertyChanged
+[Plugin("weather", MountPath = "/weather")]
+public sealed class WeatherPlugin(IKryneticStore store) : INotifyPropertyChanged
 {
-    [PluginMountOption]
+    [PluginOption]
     public string City { get; set; } = "Stockholm";
 
-    [PluginMountOption]
+    [PluginOption]
     public int RefreshSeconds { get; set; } = 300;
 
-    public event PropertyChangedEventHandler? PropertyChanged;
     private double _temperature;
     public double Temperature
     {
         get => _temperature;
-        set
+        private set
         {
             if (_temperature == value) return;
             _temperature = value;
             PropertyChanged?.Invoke(this, new(nameof(Temperature)));
         }
     }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    [PluginFunction("RefreshWeather")]
+    public void Refresh()
+        => Temperature = store.GetData<double>("/sensors/outdoor/temperature");
 }
 ```
-
-A mount can also implement `IDictionary<TKey, TValue>` or `IDictionary`. Collection and property notifications are forwarded for the mounted source. Public readable properties of object mounts are exposed as entries. Only public setters can be written through the database.
 
 ```bash
-krynetic --mount-config weather Path /sensors/outdoor \
-  --mount-config weather City Stockholm \
-  --mount-config weather RefreshSeconds 60
+krynetic --plugin-config weather City Stockholm \
+  --plugin-config weather RefreshSeconds 60 \
+  --plugin-config weather MountPath /sensors/weather
 
-krynetic --mount-config weather Enabled false
+krynetic --plugin-config weather Enabled false
 ```
 
-The stable identifier `weather` is used for configuration even when the path changes. `Enabled` and `Path` are built-in settings. Other settings require `[PluginMountOption]` on a public writable property. Mount classes require a public parameterless constructor. Mounted data remains in memory.
+`MountPath` is optional. Public properties, fields, dictionaries and collections
+are projected recursively when mounted. Standard .NET change notifications
+are tracked throughout the mounted graph. Mark configurable public setters
+with `[PluginOption]`. Built-in options are `Enabled`, `MountPath` and
+`MountReadOnly`.
 
-
-### Collection notifications
-
-A source can implement `INotifyCollectionChanged` and expose an indexed
-`IReadOnlyList<T>` property. The database discovers the list automatically.
-
-```csharp
-using System.Collections.Specialized;
-using Krynetic.Database.PluginSystem;
-
-[module: PluginExport(typeof(SensorData))]
-
-[PluginMount("sensors")]
-public sealed class SensorData : INotifyCollectionChanged
-{
-    private readonly List<double> _readings = [];
-    public event NotifyCollectionChangedEventHandler? CollectionChanged;
-
-    public IReadOnlyList<double> Readings => _readings;
-
-    public void Add(double temperature)
-    {
-        _readings.Add(temperature);
-        CollectionChanged?.Invoke(this, new(
-            NotifyCollectionChangedAction.Add, temperature, _readings.Count - 1));
-    }
-
-    public void Clear()
-    {
-        _readings.Clear();
-        CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Reset));
-    }
-}
-```
-
-The list is exposed at `/sensors/Readings`, with entries such as
-`/sensors/Readings/0`. Collection changes are raised by the source. If an
-object raises collection events for one collection property, the database
-can associate those events with that property. With multiple collection
-properties, raise events on the collection instances themselves.
-
+A plugin instance is created per hosting store. Instance functions use that
+same instance. Disposable plugins are disposed when the store shuts down.
