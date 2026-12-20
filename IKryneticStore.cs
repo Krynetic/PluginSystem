@@ -1,4 +1,6 @@
+using System;
 using System.Reflection;
+using System.Threading;
 
 namespace Krynetic.Database.PluginSystem;
 
@@ -6,12 +8,28 @@ namespace Krynetic.Database.PluginSystem;
 [Obfuscation(Exclude = true)]
 public interface IKryneticStore
 {
+    /// <summary>Gets the token canceled when the hosting store shuts down.</summary>
+    CancellationToken ShutdownToken { get; }
+
     /// <summary>Reads a value from a database path.</summary>
     T? GetData<T>(string path);
+
+    /// <summary>Attempts to read a value of the specified type.</summary>
+    bool TryGetValue<T>(string path, out T value) where T : notnull;
 
     /// <summary>Writes a value to a database path.</summary>
     void SetData(string path, object? value);
 
     /// <summary>Determines whether a database path exists.</summary>
     bool ContainsKey(string path);
+
+    /// <summary>Removes a path and returns whether data was removed.</summary>
+    bool RemoveData(string path);
+
+    /// <summary>Subscribes to changes at or below a path. Dispose the returned subscription to stop listening.</summary>
+    IDisposable Subscribe(string path, Action<string> onChanged);
+
+    /// <summary>Observes values at a path when it changes. No initial value is emitted.</summary>
+    IObservable<object?> SubscribeObserver(string path);
 }
+
