@@ -75,3 +75,21 @@ with `[PluginOption]`. Built-in options are `Enabled`, `MountPath` and
 
 A plugin instance is created per hosting store. Instance functions use that
 same instance. Disposable plugins are disposed when the store shuts down.
+
+
+### Store access
+
+```csharp
+if (store.TryGetValue<double>("/sensors/temperature", out var temperature))
+    Console.WriteLine(temperature);
+
+using var changes = store.Subscribe("/sensors", path => Console.WriteLine(path));
+using var values = store.SubscribeObserver("/sensors/temperature").Subscribe(observer);
+
+bool removed = store.RemoveData("/sensors/temperature");
+CancellationToken shutdown = store.ShutdownToken;
+```
+
+Subscriptions must be disposed. `Subscribe` reports the changed path.
+`SubscribeObserver` emits the watched path's value on changes, without an
+initial emission. `ShutdownToken` is canceled when the store shuts down.
