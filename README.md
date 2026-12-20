@@ -31,16 +31,16 @@ using Krynetic.Database.PluginSystem;
 [module: PluginExport(typeof(WeatherPlugin))]
 
 [Plugin("weather", MountPath = "/weather")]
-public sealed class WeatherPlugin(IKryneticStore store) : INotifyPropertyChanged
+public sealed class WeatherPlugin : INotifyPropertyChanged, IDisposable
 {
+    private readonly IKryneticStore _store;
+    private readonly IDisposable _subscription;
+    private double? _temperature;
+
     [PluginOption]
     public string City { get; set; } = "Stockholm";
 
-    [PluginOption]
-    public int RefreshSeconds { get; set; } = 300;
-
-    private double _temperature;
-    public double Temperature
+    public double? Temperature
     {
         get => _temperature;
         private set
@@ -53,15 +53,27 @@ public sealed class WeatherPlugin(IKryneticStore store) : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    [PluginFunction("RefreshWeather")]
-    public void Refresh()
-        => Temperature = store.GetData<double>("/sensors/outdoor/temperature");
+    public WeatherPlugin(IKryneticStore store)
+    {
+        _store = store;
+        _subscription = store.Subscribe("/sensors/outdoor/temperature", _ => UpdateTemperature());
+        UpdateTemperature();
+    }
+
+    private void UpdateTemperature()
+        => Temperature = _store.TryGetValue<double>("/sensors/outdoor/temperature", out var value)
+            ? value : null;
+
+    [PluginFunction("WeatherSummary")]
+    public string WeatherSummary()
+        => Temperature is double value ? $"{City}: {value:F1} °C" : $"{City}: unavailable";
+
+    public void Dispose() => _subscription.Dispose();
 }
 ```
 
 ```bash
 krynetic --plugin-config weather City Stockholm \
-  --plugin-config weather RefreshSeconds 60 \
   --plugin-config weather MountPath /sensors/weather
 
 krynetic --plugin-config weather Enabled false
