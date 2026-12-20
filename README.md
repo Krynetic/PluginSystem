@@ -105,3 +105,22 @@ CancellationToken shutdown = store.ShutdownToken;
 Subscriptions must be disposed. `Subscribe` reports the changed path.
 `SubscribeObserver` emits the watched path's value on changes, without an
 initial emission. `ShutdownToken` is canceled when the store shuts down.
+
+### Plugin context and paths
+
+Inject `IPluginContext` and `IKryneticPath` into a plugin constructor.
+The context contains the plugin identifier and the configured mount path,
+including any host override. Reading `MountPath` for an unmounted plugin
+throws `InvalidOperationException`. Plugins that do not need a mount can
+still use the context and path service.
+
+```csharp
+[Plugin("weather", MountPath = "/weather")]
+public sealed class WeatherPlugin(IPluginContext context, IKryneticPath paths)
+{
+    [PluginFunction("WeatherCityPath")]
+    public string CityPath() => paths.PathCombine(context.MountPath, "City");
+}
+```
+
+`IKryneticPath` exposes `PathCombine`, `PathParent` and `PathParts`.
