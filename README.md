@@ -64,8 +64,8 @@ The stable identifier `weather` is used for configuration even when the path cha
 
 ### Collection notifications
 
-A source can implement only `INotifyCollectionChanged` and expose an indexed
-`IReadOnlyList<T>` property marked with `[PluginMountCollection]`.
+A source can implement `INotifyCollectionChanged` and expose an indexed
+`IReadOnlyList<T>` property. The database discovers the list automatically.
 
 ```csharp
 using System.Collections.Specialized;
@@ -79,7 +79,6 @@ public sealed class SensorData : INotifyCollectionChanged
     private readonly List<double> _readings = [];
     public event NotifyCollectionChangedEventHandler? CollectionChanged;
 
-    [PluginMountCollection]
     public IReadOnlyList<double> Readings => _readings;
 
     public void Add(double temperature)
@@ -98,5 +97,8 @@ public sealed class SensorData : INotifyCollectionChanged
 ```
 
 The list is exposed at `/sensors/Readings`, with entries such as
-`/sensors/Readings/0`. Collection changes are raised by the source. A mount
-may mark one collection property.
+`/sensors/Readings/0`. Collection changes are raised by the source. If an
+object raises collection events for one collection property, the database
+can associate those events with that property. With multiple collection
+properties, raise events on the collection instances themselves.
+
