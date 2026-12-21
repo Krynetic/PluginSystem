@@ -222,3 +222,6 @@ The [Examples solution](Examples/Examples.slnx) contains two plugin projects.
 - [File monitor](Examples/FileMonitor.Plugin/FileMonitorPlugin.cs) demonstrates file watching, options, validation, logging and typed subscriptions.
 
 Build both with `dotnet build Examples/Examples.slnx`.
+
+Examples reference the published NuGet package by default. To build against
+the source project in this repository, use `dotnet build Examples/Examples.slnx -p:Local=true`.
