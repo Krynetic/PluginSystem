@@ -124,4 +124,6 @@ public sealed class WeatherPlugin(IPluginContext context, IKryneticPath paths)
 ```
 
 `IKryneticPath` exposes `PathCombine`, `PathParent`, `PathChild`, `PathParts` and
-`PathParentAndIdentifier`.
+`PathParentAndIdentifier`, `PathCombineRange`, `TryGetPathParts` and `PathDepth`.
+Range end indices are exclusive. `TryGetPathParts` returns all segments and
+an optional prefix containing the requested number of segments.
