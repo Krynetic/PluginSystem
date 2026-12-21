@@ -30,8 +30,10 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.Threading;
 using Krynetic.Database.PluginSystem;
+using Microsoft.Extensions.Logging;
 
 [module: PluginExport(typeof(ClockPlugin))]
 
@@ -48,7 +50,7 @@ public sealed class ClockPlugin : INotifyPropertyChanged, IDisposable
     private string _label = "UTC clock";
     private string _utcTime = DateTimeOffset.UtcNow.ToString("O");
 
-    [PluginOption]
+    [PluginOption, Required, StringLength(64)]
     public string Label
     {
         get => _label;
@@ -74,8 +76,10 @@ public sealed class ClockPlugin : INotifyPropertyChanged, IDisposable
     public ClockTicks Ticks { get; } = new();
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public ClockPlugin(IKryneticStore store, IPluginContext context, IKryneticPath paths)
+    public ClockPlugin(IKryneticStore store, IPluginContext context, IKryneticPath paths,
+        ILogger<ClockPlugin> logger)
     {
+        logger.LogInformation("Initializing clock plugin");
         _store = store;
         _context = context;
         _paths = paths;
@@ -192,3 +196,16 @@ without a configured mount throws `InvalidOperationException`.
 `PathParentAndIdentifier`, `PathCombineRange`, `TryGetPathParts` and
 `PathDepth`. Range end indices are exclusive. `TryGetPathParts` returns all
 segments and the requested prefix when enough segments exist.
+
+### Validation and logging
+
+Public property validation attributes from `System.ComponentModel.DataAnnotations`
+are evaluated after options are applied and before mounting. Class-level
+attributes and `IValidatableObject` are supported through standard .NET
+object validation. Invalid plugins fail registration with validation messages.
+Validation runs on defaults as well as configured values.
+
+The host can inject `ILogger<T>`, `ILogger` or `ILoggerFactory`. Loggers use
+the host's logging factory when no service override is registered. Reference
+`Microsoft.Extensions.Logging.Abstractions` in your plugin project to use
+the logging interfaces.
