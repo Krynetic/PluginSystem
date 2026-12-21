@@ -213,3 +213,12 @@ The host can inject `ILogger<T>`, `ILogger` or `ILoggerFactory`. Loggers use
 the host's logging factory when no service override is registered. Reference
 `Microsoft.Extensions.Logging.Abstractions` in your plugin project to use
 the logging interfaces.
+
+## Examples
+
+The [Examples solution](Examples/Examples.slnx) contains two plugin projects.
+
+- [Clock](Examples/Clock.Plugin/ClockPlugin.cs) publishes the current UTC time at `/clock/Time`.
+- [File monitor](Examples/FileMonitor.Plugin/FileMonitorPlugin.cs) demonstrates file watching, options, validation, logging and typed subscriptions.
+
+Build both with `dotnet build Examples/Examples.slnx`.

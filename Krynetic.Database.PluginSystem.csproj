@@ -6,6 +6,8 @@
     <Nullable>enable</Nullable>
     <LangVersion>preview</LangVersion>
 
+    <DefaultItemExcludes>$(DefaultItemExcludes);Examples/**</DefaultItemExcludes>
+
     <Version>1.0.4</Version>
     
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>

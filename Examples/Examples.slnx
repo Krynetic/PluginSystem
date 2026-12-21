@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Clock.Plugin/Clock.Plugin.csproj" />
+  <Project Path="FileMonitor.Plugin/FileMonitor.Plugin.csproj" />
+</Solution>
