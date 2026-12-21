@@ -29,6 +29,10 @@ public interface IKryneticStore
     /// <summary>Subscribes to changes at or below a path. Dispose the returned subscription to stop listening.</summary>
     IDisposable Subscribe(string path, Action<string> onChanged);
 
+    /// <summary>Subscribes to typed values at a path, optionally emitting the current value first.</summary>
+    /// <remarks>Missing or incompatible values are skipped.</remarks>
+    IDisposable Subscribe<T>(string path, Action<T> onChanged, bool emitInitialValue = false) where T : notnull;
+
     /// <summary>Observes values at a path when it changes. No initial value is emitted.</summary>
     IObservable<object?> SubscribeObserver(string path);
 }

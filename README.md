@@ -175,6 +175,9 @@ same instance. Disposable plugins are disposed when the store shuts down.
 if (store.TryGetValue<string>("/clock/UtcTime", out var time))
     Console.WriteLine(time);
 
+using var times = store.Subscribe<string>(
+    "/clock/UtcTime", time => Console.WriteLine(time), emitInitialValue: true);
+
 using var changes = store.Subscribe("/clock", path => Console.WriteLine(path));
 using var values = store.SubscribeObserver("/clock/UtcTime").Subscribe(observer);
 
@@ -183,8 +186,9 @@ CancellationToken shutdown = store.ShutdownToken;
 ```
 
 Subscriptions must be disposed. `Subscribe` reports the changed path.
-`SubscribeObserver` emits the watched path's value on changes, without an
-initial emission. `ShutdownToken` is canceled when the store shuts down.
+`Subscribe<T>` skips missing or incompatible values. Set `emitInitialValue`
+to `true` to receive the current value on subscription. `SubscribeObserver`
+emits the watched path's value on changes, without an initial emission. `ShutdownToken` is canceled when the store shuts down.
 
 ### Plugin context and paths
 
