@@ -20,12 +20,15 @@ public static class HelloPlugin
 
 ## Unified plugins
 
-A plugin can expose functions, mounted data, or both. Constructor injection
-provides `IKryneticStore` from the hosting database. Additional services can
-be supplied by the host's service provider.
+A plugin can expose functions and live data, and receive all three host services
+through its constructor. This clock publishes the current UTC time and a
+bounded collection of recent ticks.
 
 ```csharp
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Threading;
 using Krynetic.Database.PluginSystem;
@@ -35,11 +38,27 @@ using Krynetic.Database.PluginSystem;
 [Plugin("clock", MountPath = "/clock")]
 public sealed class ClockPlugin : INotifyPropertyChanged, IDisposable
 {
+    private readonly IKryneticStore _store;
+    private readonly IPluginContext _context;
+    private readonly IKryneticPath _paths;
+    private readonly IDisposable _subscription;
     private readonly Timer _timer;
+    private readonly object _gate = new();
+    private bool _disposed;
+    private string _label = "UTC clock";
     private string _utcTime = DateTimeOffset.UtcNow.ToString("O");
 
     [PluginOption]
-    public string Label { get; set; } = "UTC clock";
+    public string Label
+    {
+        get => _label;
+        set
+        {
+            if (_label == value) return;
+            _label = value;
+            PropertyChanged?.Invoke(this, new(nameof(Label)));
+        }
+    }
 
     public string UtcTime
     {
@@ -52,20 +71,82 @@ public sealed class ClockPlugin : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public ClockTicks Ticks { get; } = new();
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public ClockPlugin()
+    public ClockPlugin(IKryneticStore store, IPluginContext context, IKryneticPath paths)
     {
-        _timer = new Timer(_ => UtcTime = DateTimeOffset.UtcNow.ToString("O"),
-            null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        _store = store;
+        _context = context;
+        _paths = paths;
+        _subscription = store.Subscribe("/settings/clock/label", _ => UpdateLabel());
+        UpdateLabel();
+        _timer = new Timer(Tick, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    private void UpdateLabel()
+    {
+        if (_store.TryGetValue<string>("/settings/clock/label", out var label))
+            Label = label;
+    }
+
+    private void Tick(object? state)
+    {
+        lock (_gate)
+        {
+            if (_disposed || _store.ShutdownToken.IsCancellationRequested) return;
+            var time = DateTimeOffset.UtcNow.ToString("O");
+            UtcTime = time;
+            Ticks.Add(time);
+        }
     }
 
     [PluginFunction("ClockSummary")]
-    public string ClockSummary() => $"{Label}: {UtcTime}";
+    public string Summary() => $"{Label}: {UtcTime}";
 
-    public void Dispose() => _timer.Dispose();
+    [PluginFunction("ClockTimePath")]
+    public string TimePath() => _paths.PathCombine(_context.MountPath, "UtcTime");
+
+    public void Dispose()
+    {
+        lock (_gate) _disposed = true;
+        _timer.Dispose();
+        _subscription.Dispose();
+    }
+}
+
+public sealed class ClockTicks : IReadOnlyList<string>, INotifyCollectionChanged
+{
+    private volatile string[] _items = Array.Empty<string>();
+    public int Count => _items.Length;
+    public string this[int index] => _items[index];
+    public event NotifyCollectionChangedEventHandler? CollectionChanged;
+
+    internal void Add(string time)
+    {
+        if (_items.Length == 60)
+        {
+            _items = Array.Empty<string>();
+            CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Reset));
+        }
+
+        var items = _items;
+        var next = new string[items.Length + 1];
+        Array.Copy(items, next, items.Length);
+        next[^1] = time;
+        _items = next;
+        CollectionChanged?.Invoke(this, new(NotifyCollectionChangedAction.Add, time, items.Length));
+    }
+
+    public IEnumerator<string> GetEnumerator() =>
+        ((IEnumerable<string>)_items).GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
 ```
+
+`UtcTime` changes raise `INotifyPropertyChanged`. `Ticks` implements
+`INotifyCollectionChanged` and resets after 60 entries. The database tracks
+both through the mounted object graph.
 
 ```bash
 krynetic --plugin-config clock Label UTC \
@@ -103,23 +184,11 @@ initial emission. `ShutdownToken` is canceled when the store shuts down.
 
 ### Plugin context and paths
 
-The following alternative plugin illustrates injecting `IPluginContext` and
-`IKryneticPath` into a constructor.
-The context contains the plugin identifier and the configured mount path,
-including any host override. Reading `MountPath` for an unmounted plugin
-throws `InvalidOperationException`. Plugins that do not need a mount can
-still use the context and path service.
+The clock uses `IPluginContext.MountPath` and `IKryneticPath.PathCombine` to
+resolve its time path. The context also exposes `Name`. Reading `MountPath`
+without a configured mount throws `InvalidOperationException`.
 
-```csharp
-[Plugin("clock", MountPath = "/clock")]
-public sealed class ClockPathsPlugin(IPluginContext context, IKryneticPath paths)
-{
-    [PluginFunction("ClockTimePath")]
-    public string TimePath() => paths.PathCombine(context.MountPath, "UtcTime");
-}
-```
-
-`IKryneticPath` exposes `PathCombine`, `PathParent`, `PathChild`, `PathParts` and
-`PathParentAndIdentifier`, `PathCombineRange`, `TryGetPathParts` and `PathDepth`.
-Range end indices are exclusive. `TryGetPathParts` returns all segments and
-an optional prefix containing the requested number of segments.
+`IKryneticPath` also provides `PathParent`, `PathChild`, `PathParts`,
+`PathParentAndIdentifier`, `PathCombineRange`, `TryGetPathParts` and
+`PathDepth`. Range end indices are exclusive. `TryGetPathParts` returns all
+segments and the requested prefix when enough segments exist.
