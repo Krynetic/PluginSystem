@@ -1,0 +1,150 @@
+name: .NET 11 CI
+
+on:
+  push:
+    branches: ["**"]
+
+  release:
+    types: [published]
+
+jobs:
+  build:
+    runs-on: self-hosted
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 11
+        if: ${{ runner.environment == 'github-hosted' }}
+        uses: fast-actions/setup-dotnet@v1
+        with:
+          sdk-version: '11.0.x'
+          allow-preview: true
+
+      - name: Verify .NET SDK
+        run: dotnet --version
+
+      - name: Cache NuGet packages
+        if: ${{ runner.environment == 'github-hosted' }}
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore
+        run: dotnet restore Krynetic.Database.PluginSystem.csproj -p:Configuration=Release
+
+      - name: Build
+        run: >
+          dotnet build Krynetic.Database.PluginSystem.csproj
+          --no-restore
+          --configuration Release
+          -p:UseSharedCompilation=true
+          -p:DebugType=portable
+
+      - name: Build examples
+        run: >
+          dotnet build Examples/Examples.slnx
+          --configuration Release
+          -p:Local=true
+          -p:UseSharedCompilation=true
+          -p:DebugType=portable
+
+  publish:
+    if: ${{ github.event_name == 'release' }}
+    needs: build
+    runs-on: self-hosted
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 11
+        if: ${{ runner.environment == 'github-hosted' }}
+        uses: fast-actions/setup-dotnet@v1
+        with:
+          sdk-version: '11.0.x'
+          allow-preview: true
+
+      - name: Validate release version
+        id: version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release version: $RELEASE_TAG"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Pack
+        shell: bash
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          package_dir=$(mktemp -d "$RUNNER_TEMP/nuget.XXXXXX")
+          echo "PACKAGE_DIR=$package_dir" >> "$GITHUB_ENV"
+
+          dotnet pack Krynetic.Database.PluginSystem.csproj \
+            --configuration Release \
+            -p:Version="$PACKAGE_VERSION" \
+            -p:PackageVersion="$PACKAGE_VERSION" \
+            -p:UseSharedCompilation=true \
+            -p:DebugType=portable \
+            -p:DebugSymbols=true \
+            -p:IncludeSymbols=false \
+            --output "$package_dir"
+
+          python3 - "$package_dir" <<'PYTHON'
+          import pathlib
+          import sys
+          import zipfile
+
+          packages = list(pathlib.Path(sys.argv[1]).glob("*.nupkg"))
+          if len(packages) != 1:
+              sys.exit("Expected exactly one NuGet package")
+          with zipfile.ZipFile(packages[0]) as package:
+              for framework in ("netstandard1.0", "netstandard2.0", "netstandard2.1"):
+                  path = f"lib/{framework}/Krynetic.Database.PluginSystem.pdb"
+                  if path not in package.namelist():
+                      sys.exit(f"Missing PDB: {path}")
+          PYTHON
+
+      - name: NuGet login
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Publish NuGet package
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "$PACKAGE_DIR/*.nupkg" \
+            --api-key "$NUGET_API_KEY" \
+            --source https://api.nuget.org/v3/index.json \
+            --no-symbols \
+            --skip-duplicate
+
+      - name: Publish summary
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          echo "## NuGet publication" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Package `Krynetic.Database.PluginSystem`" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Version `$PACKAGE_VERSION`" >> "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,4 @@
-<<<<<<< HEAD
-=======
-﻿using System;
->>>>>>> 9127d6f (Specify wanted target frameworks)
+using System;
 using System.Reflection;
 
 namespace Krynetic.Database.PluginSystem;

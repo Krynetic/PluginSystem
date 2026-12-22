@@ -18,7 +18,9 @@
     <!--<releaseNotes>https://github.com/Krynetic/PluginSystem/blob/main/CHANGELOG.md</releaseNotes>-->
 
     <dependencies>
-      <group targetFramework=".NETStandard1.0" />
+      <group targetFramework=".NETStandard1.0">
+        <dependency id="System.ValueTuple" version="4.5.0" />
+      </group>
       <group targetFramework=".NETStandard2.0" />
       <group targetFramework=".NETStandard2.1" />
     </dependencies>
