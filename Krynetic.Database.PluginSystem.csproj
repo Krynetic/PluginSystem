@@ -6,7 +6,9 @@
     <Nullable>enable</Nullable>
     <LangVersion>preview</LangVersion>
 
-    <Version>1.0.2</Version>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Examples/**</DefaultItemExcludes>
+
+    <Version>1.0.4</Version>
     
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -40,3 +42,4 @@
   </Target>
   
 </Project>
+
