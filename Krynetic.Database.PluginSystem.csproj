@@ -27,7 +27,7 @@
   </Target>
   
   <!-- https://github.com/dasMulli/nuget-include-p2p-example/blob/master/LibA/LibA.csproj -->
-  <Target Name="SetNuspecProperties" BeforeTargets="GenerateNuspec">
+  <Target Name="SetNuspecProperties" BeforeTargets="_GetOutputItemsFromPack;GenerateNuspec" DependsOnTargets="InitializeSourceControlInformation">
     <PropertyGroup>
       <_NuspecCommit>$(RepositoryCommit)</_NuspecCommit>
       <_NuspecCommit Condition="'$(_NuspecCommit)' == ''">$(SourceRevisionId)</_NuspecCommit>
