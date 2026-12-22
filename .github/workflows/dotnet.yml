@@ -69,8 +69,34 @@ jobs:
             -p:SymbolPackageFormat=snupkg \
             --output "$package_dir"
 
-          test -n "$(find "$package_dir" -maxdepth 1 -name '*.nupkg' -print -quit)"
-          test -n "$(find "$package_dir" -maxdepth 1 -name '*.snupkg' -print -quit)"
+          python3 - "$package_dir" <<'PYTHON'
+          import pathlib
+          import sys
+          import zipfile
+          import xml.etree.ElementTree as ET
+
+          directory = pathlib.Path(sys.argv[1])
+          packages = list(directory.glob("*.nupkg"))
+          symbols = list(directory.glob("*.snupkg"))
+          if len(packages) != 1 or len(symbols) != 1:
+              sys.exit("Expected one .nupkg and one .snupkg")
+
+          with zipfile.ZipFile(symbols[0]) as package:
+              names = set(package.namelist())
+              for framework in ("netstandard1.0", "netstandard2.0", "netstandard2.1"):
+                  path = f"lib/{framework}/Krynetic.Database.PluginSystem.pdb"
+                  if path not in names:
+                      sys.exit(f"Missing PDB in symbol package: {path}")
+                  if package.read(path)[:4] != b"BSJB":
+                      sys.exit(f"Expected portable PDB: {path}")
+              if any(name.endswith((".dll", ".exe")) for name in names):
+                  sys.exit("Symbol package contains assemblies")
+              nuspec = next(name for name in names if name.endswith(".nuspec"))
+              root = ET.fromstring(package.read(nuspec))
+              if not any(element.attrib.get("name") == "SymbolsPackage"
+                         for element in root.iter() if element.tag.endswith("packageType")):
+                  sys.exit("Missing SymbolsPackage type")
+          PYTHON
 
   publish:
     if: ${{ github.event_name == 'release' }}
@@ -128,15 +154,29 @@ jobs:
           import pathlib
           import sys
           import zipfile
+          import xml.etree.ElementTree as ET
 
-          packages = list(pathlib.Path(sys.argv[1]).glob("*.nupkg"))
-          if len(packages) != 1:
-              sys.exit("Expected exactly one NuGet package")
-          with zipfile.ZipFile(packages[0]) as package:
+          directory = pathlib.Path(sys.argv[1])
+          packages = list(directory.glob("*.nupkg"))
+          symbols = list(directory.glob("*.snupkg"))
+          if len(packages) != 1 or len(symbols) != 1:
+              sys.exit("Expected one .nupkg and one .snupkg")
+
+          with zipfile.ZipFile(symbols[0]) as package:
+              names = set(package.namelist())
               for framework in ("netstandard1.0", "netstandard2.0", "netstandard2.1"):
                   path = f"lib/{framework}/Krynetic.Database.PluginSystem.pdb"
-                  if path not in package.namelist():
-                      sys.exit(f"Missing PDB: {path}")
+                  if path not in names:
+                      sys.exit(f"Missing PDB in symbol package: {path}")
+                  if package.read(path)[:4] != b"BSJB":
+                      sys.exit(f"Expected portable PDB: {path}")
+              if any(name.endswith((".dll", ".exe")) for name in names):
+                  sys.exit("Symbol package contains assemblies")
+              nuspec = next(name for name in names if name.endswith(".nuspec"))
+              root = ET.fromstring(package.read(nuspec))
+              if not any(element.attrib.get("name") == "SymbolsPackage"
+                         for element in root.iter() if element.tag.endswith("packageType")):
+                  sys.exit("Missing SymbolsPackage type")
           PYTHON
 
       - name: NuGet login
