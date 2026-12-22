@@ -56,6 +56,22 @@ jobs:
           -p:UseSharedCompilation=true
           -p:DebugType=portable
 
+      - name: Validate NuGet symbol package
+        shell: bash
+        run: |
+          package_dir=$(mktemp -d "$RUNNER_TEMP/nuget-check.XXXXXX")
+          dotnet pack Krynetic.Database.PluginSystem.csproj \
+            --configuration Release \
+            --no-build \
+            -p:DebugType=portable \
+            -p:DebugSymbols=true \
+            -p:IncludeSymbols=true \
+            -p:SymbolPackageFormat=snupkg \
+            --output "$package_dir"
+
+          test -n "$(find "$package_dir" -maxdepth 1 -name '*.nupkg' -print -quit)"
+          test -n "$(find "$package_dir" -maxdepth 1 -name '*.snupkg' -print -quit)"
+
   publish:
     if: ${{ github.event_name == 'release' }}
     needs: build
@@ -104,7 +120,8 @@ jobs:
             -p:UseSharedCompilation=true \
             -p:DebugType=portable \
             -p:DebugSymbols=true \
-            -p:IncludeSymbols=false \
+            -p:IncludeSymbols=true \
+            -p:SymbolPackageFormat=snupkg \
             --output "$package_dir"
 
           python3 - "$package_dir" <<'PYTHON'
@@ -128,7 +145,7 @@ jobs:
         with:
           user: ${{ secrets.NUGET_USER }}
 
-      - name: Publish NuGet package
+      - name: Publish NuGet package and symbols
         shell: bash
         env:
           NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
@@ -136,7 +153,6 @@ jobs:
           dotnet nuget push "$PACKAGE_DIR/*.nupkg" \
             --api-key "$NUGET_API_KEY" \
             --source https://api.nuget.org/v3/index.json \
-            --no-symbols \
             --skip-duplicate
 
       - name: Publish summary
@@ -145,6 +161,6 @@ jobs:
         run: |
           echo "## NuGet publication" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Package `Krynetic.Database.PluginSystem`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Package Krynetic.Database.PluginSystem" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Version `$PACKAGE_VERSION`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Version $PACKAGE_VERSION" >> "$GITHUB_STEP_SUMMARY"
